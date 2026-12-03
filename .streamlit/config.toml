@@ -1,0 +1,11 @@
+# Read by `streamlit run` when started from the project root.
+
+[server]
+# The dealer and collector screens show secret material. Never serve the UI to
+# the hotspot: only the collector's own encrypted port (default 47700) should be
+# reachable from other devices.
+address = "127.0.0.1"
+enableXsrfProtection = true
+
+[browser]
+gatherUsageStats = false
