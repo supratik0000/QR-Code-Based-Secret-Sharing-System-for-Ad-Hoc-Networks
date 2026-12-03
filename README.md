@@ -23,6 +23,19 @@ See [THREAT_MODEL.md](THREAT_MODEL.md) for what the system defends against and w
 
 Requires Python 3.10+ (developed and tested on 3.11, Windows 11).
 
+**Quick start on Windows:** double-click `run.bat`. The first run creates `.venv` and installs
+the requirements, then a menu offers the demo, the web UI and the tests. From a terminal:
+
+```powershell
+.\run.bat demo                  # 5-participant demo; extra args go to demo.py
+.\run.bat demo --t 2 --n 4 --no-mdns
+.\run.bat ui                    # web UI; opens your browser on a free local port
+.\run.bat test                  # test suite; extra args go to pytest
+.\run.bat setup                 # reinstall requirements
+```
+
+Manual setup (any OS):
+
 ```powershell
 python -m venv .venv
 .venv\Scripts\activate            # macOS/Linux: source .venv/bin/activate

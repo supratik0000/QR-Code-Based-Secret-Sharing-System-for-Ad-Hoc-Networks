@@ -6,6 +6,8 @@
 # reachable from other devices.
 address = "127.0.0.1"
 enableXsrfProtection = true
+# No first-run "Email:" prompt in the console (run.bat starts it non-headless).
+showEmailPrompt = false
 
 [browser]
 gatherUsageStats = false
