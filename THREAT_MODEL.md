@@ -40,6 +40,10 @@
 | **Stolen participant laptop** | Optional share storage encrypted with scrypt (N = 2¹⁵) + AES-256-GCM | `test_participant_store_protected_load_and_send` |
 | Collector or UI **exposed beyond the hotspot** (VPN, office LAN) | Listener and mDNS bound to one chosen interface; the Streamlit UI bound to `127.0.0.1` | `network._bind_interface`, `.streamlit/config.toml`, `test_mdns_refuses_to_use_all_interfaces` |
 | **Resource exhaustion** by junk traffic | 64 KiB frame cap, handshake/idle timeouts, malformed frames close only that connection | `test_garbage_and_oversized_frames_do_not_kill_the_server` |
+| **Phone page**: outsider without the token, or guessing it | Same token check (constant-time) and the same per-IP lockout; unauthenticated callers get no progress information | `phone_gateway.py`; `test_wrong_token_is_rejected_logged_and_reveals_nothing`, `test_lockout_after_repeated_wrong_tokens` |
+| **Phone page**: a malicious website or DNS rebinding driving a browser on the Wi-Fi | Requests must carry the page's own `Host`; cross-origin posts refused; JSON only, no CORS; strict Content Security Policy; no caching | `test_wrong_host_header_is_refused`, `test_cross_site_post_is_blocked`, `test_page_is_served_with_security_headers` |
+| **Phone page**: huge uploads or decompression bombs | 12 MiB body cap checked before reading, 60-megapixel limit, at most two photos decoded at once | `test_oversized_and_non_json_requests_are_refused` |
+| **Phone page**: port hijacking or hiding another program (Windows) | Exclusive port binding, and refusing any port that already answers instead of sharing it | `test_port_answers_detects_a_listener`, `test_port_already_used_on_the_same_address_is_refused` |
 
 ## Out of scope / residual risks
 
@@ -48,6 +52,13 @@
   can impersonate the collector to *other* participants and harvest their shares. Fixing this would
   need collector public-key pinning (e.g. the collector's key fingerprint printed on the cards),
   which isn't implemented.
+* **Phone page traffic is plain HTTP.** Between the phone and the laptop, the card and the
+  token are protected only by the Wi-Fi's own encryption (WPA2/WPA3). On an open Wi-Fi, or
+  against someone who knows the Wi-Fi password and captures traffic, they can be read. The
+  phone also cannot check that it is talking to the real collector, so a device spoofing the
+  laptop's address on the Wi-Fi could receive the card. The encrypted `qrss-net/1` path
+  (Participant screen on a laptop) does not have these weaknesses. Use the phone page only on
+  a network with a password, and turn it off when it is not needed.
 * **Insider submitting a stolen but valid card.** A card is a bearer token. The collector detects
   duplicates, not who physically holds a card.
 * **Collusion of t or more participants.** By definition they can reconstruct the secret.

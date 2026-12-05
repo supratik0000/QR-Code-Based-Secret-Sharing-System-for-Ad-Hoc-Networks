@@ -92,7 +92,7 @@ Run it from the project root so `.streamlit/config.toml` applies. It binds the U
 |---|---|
 | **Dealer** | Enter a text secret or upload a file, choose *t*, *n* and validity, then generate. Download the PNG cards (or a ZIP), the `collector_bundle.json`, and read out the **network token**. *Open in collector* hands the session straight to the collector screen on the same machine. |
 | **Participant** | Load your share from a QR image, the camera, a saved share file or pasted text. Optionally save it encrypted with a passphrase. Enter the token, discover the collector (mDNS) or type its address, then send. |
-| **Collector** | Load the bundle, pick the **hotspot interface**, and start. Watch live progress ("2/3 shares received") and the event log of accepted and rejected attempts. At *t* shares the secret is reconstructed (hidden behind a *Show secret* toggle) or offered for download. |
+| **Collector** | Load the bundle, pick the **hotspot interface**, and start. Watch live progress ("2/3 shares received") and the event log of accepted and rejected attempts. At *t* shares the secret is reconstructed (hidden behind a *Show secret* toggle) or offered for download. The **Phone page** switch lets participants send their card from a phone's web browser (below). |
 
 ### Using it on a real hotspot
 
@@ -103,7 +103,42 @@ Run it from the project root so `.streamlit/config.toml` applies. It binds the U
    The collector listens and advertises **only on that interface**, never on VPN or office
    adapters. Allow Python through the OS firewall for that private network if prompted.
 4. Each **participant** runs the UI on their own laptop, picks the same hotspot adapter,
-   searches, and sends.
+   searches, and sends. Participants with only a phone use the **phone page** instead.
+
+### Demo with one laptop and one phone
+
+The laptop is the dealer and the collector and holds card 1. The phone holds card 2 and
+sends it over Wi-Fi from its web browser. Nothing is installed on the phone.
+
+1. Put the laptop and the phone on the **same Wi-Fi**, or turn on the phone's hotspot and
+   connect the laptop to it.
+2. On the laptop, run `.\run.bat ui`. On **Dealer**, set **t = 2** and **n = 2**, enter the
+   names `Laptop` and `Phone`, and generate. Download both cards and send `share_2.png` to
+   the phone (Bluetooth, USB cable, a chat app or e-mail to yourself), or print it.
+3. Click **Open in collector**. Under *Network interface* choose the **Wi-Fi address**
+   (not 127.0.0.1), then **Start collector**. If Windows asks whether Python may use the
+   network, allow **Private networks**.
+4. Turn on **Phone page**. A QR code and an address such as `http://192.168.1.20:47701/`
+   appear.
+5. On the laptop, open **Scan a card at this desk** and upload `share_1.png`. The collector
+   shows **1/2** and the secret stays hidden: one card is not enough.
+6. On the phone, scan that QR code with the camera (or type the address). Pick `share_2.png`
+   from the gallery or photograph the printed card, type a name and the network token, and
+   tap **Send share**. The phone says *Share accepted: secret unlocked* and the laptop shows
+   **Secret reconstructed**.
+
+Worth showing as well: sending the same card again gives *Already received*; a wrong token
+gives *Wrong network token* (five wrong tries lock that phone out for a minute); and the
+secret never appears on the phone. The collector's event log lists every attempt.
+
+If the phone cannot open the page, check that it is on the same Wi-Fi (not mobile data),
+that the collector uses the Wi-Fi address, and that Windows treats this Wi-Fi as a Private
+network (or Python is allowed on it). Some guest and office Wi-Fi networks stop devices
+from talking to each other; a phone hotspot avoids that.
+
+The phone page is plain HTTP, so the card and token cross the Wi-Fi protected only by the
+Wi-Fi password. Use a network with a password and turn the page off when you don't need it.
+See [THREAT_MODEL.md](THREAT_MODEL.md).
 
 ## Run the tests
 
@@ -111,7 +146,7 @@ Run it from the project root so `.streamlit/config.toml` applies. It binds the U
 python -m pytest
 ```
 
-132 tests, about 12 s, all offline. The mDNS test uses loopback only.
+154 tests, about 17 s, all offline. The network and mDNS tests use loopback only.
 
 | File | Covers |
 |---|---|
@@ -120,7 +155,8 @@ python -m pytest
 | `test_qr_utils.py` | QR round trips (PNG, numpy frames, blur), **corrupted QR** (wiped, noise, foreign codes, mangled payloads), **tampered shares** (value or any metadata) |
 | `test_collector.py` | Reconstruction at exactly *t*; **duplicate**, conflicting, expired, wrong-session and malformed shares |
 | `test_network.py` | Encrypted sessions, wrong token, **impostor collector never sees the share**, replayed handshake / request / raw frame, stale timestamps, lockout, junk frames, mDNS discovery |
-| `test_ui.py` | Streamlit `AppTest`: dealer flow, input validation, participant loading, full collector cycle over the network |
+| `test_phone_gateway.py` | Phone page over real HTTP: card photos (PNG and a camera-style JPEG) and pasted text reach the threshold, the phone never receives the secret, duplicate / tampered / unreadable cards, wrong token and lockout, cross-site posts and wrong `Host` (DNS rebinding), size limits, port handling |
+| `test_ui.py` | Streamlit `AppTest`: dealer flow, input validation, participant loading, full collector cycle over the network, the phone page switch |
 
 ---
 
@@ -138,14 +174,16 @@ flowchart LR
 
     Q -->|"printed card"| P1["Participant 1"]
     Q --> P2["Participant 2"]
-    Q --> PN["Participant n"]
-    TOK{{"Network token, told in person"}} -.-> P1 & P2 & PN
+    Q -->|"card image or printed card"| PH["Participant with only a phone"]
+    TOK{{"Network token, told in person"}} -.-> P1 & P2 & PH
 
     subgraph H["Local Wi-Fi hotspot (no internet)"]
         C["Collector, advertised as _qrss._tcp.local."]
+        G["Phone page on the collector laptop"]
         P1 -->|"mDNS discovery, PSK + X25519 handshake, AES-GCM"| C
         P2 --> C
-        PN --> C
+        PH -->|"phone browser, HTTP: card photo + token"| G
+        G --> C
     end
 
     B --> C
@@ -219,10 +257,12 @@ secret_sharing/
   dealer.py              Dealer: encrypt, split, sign, export cards + collector bundle
   participant.py         Participant: scan, store (scrypt + AES-GCM), discover, send
   collector.py           Collector: validate, de-duplicate, reconstruct, decrypt
+  phone_gateway.py       Phone page server: token check, QR decoding, feeds the collector
+  phone_page/            index.html, app.css, app.js served to phones (no external files)
   ui.py                  Streamlit entry point (st.navigation)
   ui_runtime.py          Shared UI helpers; the process-wide collector service
   app_pages/             dealer_page.py, participant_page.py, collector_page.py
-tests/                   132 pytest tests (unit, network, AppTest UI)
+tests/                   154 pytest tests (unit, network, phone page, AppTest UI)
 demo.py                  5-participant localhost simulation with attack scenarios
 THREAT_MODEL.md          What is handled and what is out of scope
 ```

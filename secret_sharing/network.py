@@ -341,6 +341,35 @@ def _clean_name(name: str) -> str:
     return cleaned or "anonymous"
 
 
+class LoginLimiter:
+    """Per-IP lockout: FAILED_AUTH_LIMIT failures within FAILED_AUTH_WINDOW_S lock that
+    IP out for LOCKOUT_S. Shared by the encrypted collector port and the phone page."""
+
+    def __init__(self, clock: Callable[[], float] = time.time):
+        self.clock = clock
+        self._lock = threading.Lock()  # the phone page calls this from several threads
+        self._failures: dict[str, deque[float]] = {}
+        self._locked_until: dict[str, float] = {}
+
+    def is_locked(self, ip: str) -> bool:
+        with self._lock:
+            return self._locked_until.get(ip, 0) > self.clock()
+
+    def record_failure(self, ip: str) -> bool:
+        """Count one failure; return True if it just started a lockout."""
+        with self._lock:
+            now = self.clock()
+            q = self._failures.setdefault(ip, deque())
+            q.append(now)
+            while q and q[0] < now - FAILED_AUTH_WINDOW_S:
+                q.popleft()
+            if len(q) < FAILED_AUTH_LIMIT:
+                return False
+            self._locked_until[ip] = now + LOCKOUT_S
+            q.clear()
+            return True
+
+
 # ---------------------------------------------------------------------------
 # Collector server
 # ---------------------------------------------------------------------------
@@ -359,8 +388,7 @@ class CollectorServer:
         self._psk = cu.token_to_key(collector.bundle.network_token, collector.bundle.session_id)
         self._server: asyncio.base_events.Server | None = None
         self._advertiser: MdnsAdvertiser | None = None
-        self._failures: dict[str, deque[float]] = {}
-        self._locked_until: dict[str, float] = {}
+        self._limiter = LoginLimiter(clock)
 
     async def start(self) -> "CollectorServer":
         self._server = await asyncio.start_server(self._handle, self.host, self.port)
@@ -384,17 +412,10 @@ class CollectorServer:
 
     # -- lockout ----------------------------------------------------------------
     def _is_locked(self, ip: str) -> bool:
-        return self._locked_until.get(ip, 0) > self.clock()
+        return self._limiter.is_locked(ip)
 
     def _record_failure(self, ip: str) -> None:
-        now = self.clock()
-        q = self._failures.setdefault(ip, deque())
-        q.append(now)
-        while q and q[0] < now - FAILED_AUTH_WINDOW_S:
-            q.popleft()
-        if len(q) >= FAILED_AUTH_LIMIT:
-            self._locked_until[ip] = now + LOCKOUT_S
-            q.clear()
+        if self._limiter.record_failure(ip):
             self.collector.log_event(ip, Code.AUTH_FAILED,
                                      f"{ip} locked out for {int(LOCKOUT_S)} s after repeated failures")
 

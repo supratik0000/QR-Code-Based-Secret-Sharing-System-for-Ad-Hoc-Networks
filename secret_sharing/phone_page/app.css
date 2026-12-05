@@ -1,0 +1,58 @@
+:root {
+  color-scheme: light dark;
+  --bg: #f6f7f9; --fg: #14161a; --card: #ffffff; --muted: #5b6270; --line: #d5d9e0;
+  --accent: #1f6feb; --ok: #1a7f37; --warn: #9a6700; --err: #cf222e;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0d1117; --fg: #e6edf3; --card: #161b22; --muted: #9198a1; --line: #30363d;
+    --accent: #4493f8; --ok: #3fb950; --warn: #d29922; --err: #f85149;
+  }
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--fg);
+  font: 16px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+}
+main { max-width: 30rem; margin: 0 auto; padding: 1.25rem 1rem 2rem; }
+h1 { font-size: 1.5rem; margin: 0.25rem 0; }
+.sub, .note { color: var(--muted); font-size: 0.9rem; }
+code { font-family: ui-monospace, Consolas, monospace; }
+
+form {
+  display: flex; flex-direction: column; gap: 0.5rem; margin-top: 1rem; padding: 1rem;
+  background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+}
+label { font-weight: 600; margin-top: 0.5rem; }
+input, textarea, button { font: inherit; width: 100%; }
+input, textarea {
+  padding: 0.7rem 0.75rem; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--bg); color: var(--fg);
+}
+input[type="file"] { padding: 0.5rem; }
+#preview {
+  max-width: 100%; max-height: 14rem; object-fit: contain;
+  border: 1px solid var(--line); border-radius: 8px;
+}
+details { color: var(--muted); }
+summary { cursor: pointer; padding: 0.25rem 0; }
+button {
+  margin-top: 1rem; padding: 0.85rem; border: 0; border-radius: 8px;
+  background: var(--accent); color: #fff; font-weight: 700;
+}
+button:disabled { opacity: 0.6; }
+
+.result {
+  margin-top: 1rem; padding: 0.85rem 1rem; background: var(--card);
+  border: 1px solid var(--line); border-left: 6px solid var(--muted); border-radius: 10px;
+}
+.result p { margin: 0.25rem 0 0; }
+.result.ok { border-left-color: var(--ok); }
+.result.warn { border-left-color: var(--warn); }
+.result.error { border-left-color: var(--err); }
+.result.info { border-left-color: var(--accent); }
+
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}

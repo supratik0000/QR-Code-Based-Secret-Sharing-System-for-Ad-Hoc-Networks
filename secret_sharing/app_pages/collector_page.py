@@ -12,11 +12,13 @@ from secret_sharing.ui_runtime import (
     fmt_time,
     get_collector_runtime,
     interface_options,
+    qr_png,
 )
 
 ss = st.session_state
 ss.setdefault("collector_error", None)
 ss.setdefault("collector_desk_result", None)
+ss.setdefault("collector_phone_error", None)
 runtime = get_collector_runtime()
 
 
@@ -43,6 +45,18 @@ def start() -> None:
 def stop() -> None:
     runtime.stop()
     ss.collector_desk_result = None
+    ss.collector_phone_error = None
+
+
+def toggle_phone() -> None:
+    ss.collector_phone_error = None
+    try:
+        if ss.collector_phone:
+            runtime.start_phone()
+        else:
+            runtime.stop_phone()
+    except Exception as exc:  # port in use, interface gone...
+        ss.collector_phone_error = f"Could not start the phone page: {exc}"
 
 
 def submit_at_desk(key: str) -> None:
@@ -100,6 +114,33 @@ with st.container(border=True):
             st.caption("Tell participants this in person.")
             st.code(bundle.network_token, language=None)
         st.button("Stop collector", icon=":material/stop_circle:", on_click=stop, key="collector_stop")
+
+# Phone page: participants without the app send their card from a phone browser.
+with st.container(border=True):
+    st.toggle("Phone page", value=runtime.phone is not None, key="collector_phone", on_change=toggle_phone,
+              help="Serves a small web page on this interface so participants can send a photo of "
+                   "their card from a phone on the same Wi-Fi. The phone never sees the secret.")
+    phone = runtime.phone
+    if ss.collector_phone_error:
+        st.error(ss.collector_phone_error, title="Phone page not started")
+    elif phone is not None and runtime.host == "127.0.0.1":
+        st.warning(f"The page is at {phone.url}, but 127.0.0.1 is reachable only from this computer. "
+                   "Stop the collector and start it on the Wi-Fi interface for phones to reach it.",
+                   title="Phones cannot reach 127.0.0.1")
+    elif phone is not None:
+        link = phone.link(include_token=bool(ss.get("collector_phone_with_token")))
+        with st.container(horizontal=True, vertical_alignment="center"):
+            st.image(qr_png(link), alt=f"QR code with the phone page link {phone.url}", width=180)
+            with st.container():
+                st.markdown(f"Participants scan this with their phone camera or type **{phone.url}** "
+                            "in the phone's browser. They must be on the same Wi-Fi as this computer.")
+                st.toggle("Put the network token in the link", key="collector_phone_with_token",
+                          help="Saves typing the token on the phone. Show this QR only to the people in "
+                               "the room: anyone who scans it can then submit a card.")
+                st.code(link, language=None, wrap_lines=True)
+    else:
+        st.caption("Off. Participants then need the Participant screen on a computer, "
+                   "or you scan their card at this desk below.")
 
 
 def render_status(c: Collector) -> None:

@@ -1,6 +1,7 @@
 """Streamlit UI tests (in-process, headless) with st.testing.v1.AppTest."""
 
 import re
+import urllib.request
 
 import pytest
 from streamlit.testing.v1 import AppTest
@@ -86,3 +87,25 @@ def test_collector_start_receive_reconstruct_stop(session):
     finally:
         at.button(key="collector_stop").click().run()
     assert at.button(key="collector_start")  # back to the setup screen
+
+
+def test_collector_phone_page_switch(session):
+    at = app()
+    at.session_state["collector_pending_bundle"] = session.bundle
+    at.switch_page("app_pages/collector_page.py").run()
+    at.number_input(key="collector_port").set_value(0)
+    at.toggle(key="collector_mdns").set_value(False)
+    at.button(key="collector_start").click().run()
+    try:
+        at.toggle(key="collector_phone").set_value(True).run()
+        assert not at.exception
+        # On 127.0.0.1 the page works but warns that phones cannot reach it.
+        warning = " ".join(str(w.value) for w in at.warning)
+        match = re.search(r"http://127\.0\.0\.1:\d+/", warning)
+        assert match, warning
+        with urllib.request.urlopen(match.group(0), timeout=10) as resp:
+            assert b"Send your share" in resp.read()
+        at.toggle(key="collector_phone").set_value(False).run()
+        assert not at.warning
+    finally:
+        at.button(key="collector_stop").click().run()

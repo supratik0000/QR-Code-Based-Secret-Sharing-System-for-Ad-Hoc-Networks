@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Send your share</title>
+<link rel="stylesheet" href="/app.css">
+<script src="/app.js" defer></script>
+</head>
+<body>
+<main>
+  <h1>Send your share</h1>
+  <p class="sub">Session <code>$session_id</code> &middot; any $t of $n cards unlock the secret</p>
+
+  <form id="form" novalidate>
+    <label for="photo">1. Photo of your QR card</label>
+    <input id="photo" type="file" accept="image/*">
+    <img id="preview" alt="The card photo you picked" hidden>
+    <details>
+      <summary>No photo? Paste the card text instead</summary>
+      <label for="text" class="sr-only">Card text</label>
+      <textarea id="text" rows="3" placeholder="QRSS1:..." autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    </details>
+
+    <label for="name">2. Your name</label>
+    <input id="name" maxlength="40" autocomplete="nickname" placeholder="e.g. Asha">
+
+    <label for="token">3. Network token</label>
+    <input id="token" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD-EFGH-...">
+
+    <button id="send" type="submit">Send share</button>
+  </form>
+
+  <div id="result" class="result" role="status" aria-live="polite" hidden></div>
+
+  <p class="note">The secret never appears on this phone. It is unlocked only on the collector's screen.</p>
+</main>
+</body>
+</html>

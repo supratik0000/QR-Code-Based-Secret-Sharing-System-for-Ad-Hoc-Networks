@@ -19,7 +19,8 @@ import streamlit as st
 from .collector import Code, Collector
 from .dealer import CollectorBundle, DealingSession
 from .network import BackgroundCollectorServer, local_ipv4_interfaces
-from .qr_utils import SharePacket, make_share_card
+from .phone_gateway import DEFAULT_PORT as PHONE_DEFAULT_PORT, PhoneGateway
+from .qr_utils import SharePacket, make_qr_image, make_share_card
 
 REJECTION_CODES = {
     Code.MALFORMED, Code.WRONG_SESSION, Code.BAD_HMAC, Code.PARAM_MISMATCH, Code.EXPIRED,
@@ -38,6 +39,7 @@ class CollectorRuntime:
     host: str = ""
     advertised: bool = False
     started_at: float = 0.0
+    phone: PhoneGateway | None = None
 
     @property
     def running(self) -> bool:
@@ -60,10 +62,34 @@ class CollectorRuntime:
 
     def stop(self) -> None:
         with self.lock:
+            self._stop_phone()
             if self.server is not None:
                 self.server.stop()
             self.server = None
             self.collector = None
+
+    # -- phone page ------------------------------------------------------------------
+    def start_phone(self) -> PhoneGateway:
+        """Serve the phone page on the collector's interface (default port, else any free one)."""
+        with self.lock:
+            if self.collector is None:
+                raise RuntimeError("start the collector first")
+            if self.phone is None:
+                try:
+                    phone = PhoneGateway(self.collector, self.host, PHONE_DEFAULT_PORT).start()
+                except OSError:  # default port taken: let the OS pick one
+                    phone = PhoneGateway(self.collector, self.host, 0).start()
+                self.phone = phone
+            return self.phone
+
+    def stop_phone(self) -> None:
+        with self.lock:
+            self._stop_phone()
+
+    def _stop_phone(self) -> None:
+        if self.phone is not None:
+            self.phone.stop()
+        self.phone = None
 
 
 @st.cache_resource
@@ -86,6 +112,12 @@ def fmt_time(ts: float) -> str:
 def card_png(packet: SharePacket, participant_name: str) -> bytes:
     buf = io.BytesIO()
     make_share_card(packet, participant_name).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def qr_png(text: str) -> bytes:
+    buf = io.BytesIO()
+    make_qr_image(text, box_size=6, border=3).save(buf, format="PNG")
     return buf.getvalue()
 
 
